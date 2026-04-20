@@ -41,7 +41,7 @@ void printGanttChart(int n, int m, const vector<Job>& jobs,
 
 int main() {
     try {
-        ifstream dataFile("dane.txt");
+        ifstream dataFile("tai20x5.txt");
         if (!dataFile.is_open()) {
             cerr << "BLAD: Plik dane.txt nie istnieje w folderze wykonywalnym!" << endl;
             return 1;
