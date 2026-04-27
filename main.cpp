@@ -14,7 +14,7 @@ struct Job {
     vector<int> processing_times;
 };
 
-// Funkcja do rysowania wykresu g,antta w konsoli
+// Funkcja do rysowania wykresu Gantta w konsoli
 void printGanttChart(int n, int m, const vector<Job>& jobs,
                      const vector<vector<double>>& start_times,
                      const vector<vector<double>>& end_times,
@@ -24,7 +24,7 @@ void printGanttChart(int n, int m, const vector<Job>& jobs,
         cout << "Maszyna " << j << ": ";
         int current_pos = 0;
         for (int k : sequence) {
-            // Rysuj przestoje (idle time )
+            // Rysuj przestoje (idle time)
             while (current_pos < start_times[k][j]) {
                 cout << "-";
                 current_pos++;
@@ -39,16 +39,28 @@ void printGanttChart(int n, int m, const vector<Job>& jobs,
     }
 }
 
-int main() {
+// Funkcja uruchamiajaca Gurobi dla konkretnego pliku
+void runGurobi(const string& filename) {
     try {
-        ifstream dataFile("tai20x5.txt");
+        ifstream dataFile(filename);
         if (!dataFile.is_open()) {
-            cerr << "BLAD: Plik dane.txt nie istnieje w folderze wykonywalnym!" << endl;
-            return 1;
+            cerr << "BLAD: Plik " << filename << " nie istnieje w folderze!" << endl;
+            return;
         }
 
-        int n, m;
-        dataFile >> n >> m;
+        // Wczytywanie wymiarow ignorujac ewentualne teksty na poczatku
+        int n = 0, m = 0;
+        string temp;
+        while (dataFile >> temp) {
+            try {
+                n = stoi(temp);
+                break;
+            } catch (...) {
+                // Pomijamy tekst
+            }
+        }
+        dataFile >> m;
+
         vector<Job> jobs;
         for (int i = 0; i < n; i++) {
             Job j; j.id = i; j.name = "Zadanie_" + to_string(i);
@@ -60,14 +72,17 @@ int main() {
         }
         dataFile.close();
 
-        // modelowanie
+        // Inicjalizacja modelu Gurobi
         GRBEnv env = GRBEnv(true);
+        // env.set(GRB_IntParam_OutputFlag, 0); // Odkomentuj, jesli nie chcesz logow Gurobi na ekranie
         env.start();
         GRBModel model = GRBModel(env);
-        model.set(GRB_StringAttr_ModelName, "FlowShop_Final");
+        model.set(GRB_StringAttr_ModelName, "FlowShop_" + filename);
 
-        // model.set(GRB_IntParam_OutputFlag, 0);
+        // LIMIT CZASU - 5 minut na instancje (300 sekund)
+        model.set(GRB_DoubleParam_TimeLimit, 300.0);
 
+        // Zmienne decyzyjne
         vector<vector<GRBVar>> x(n, vector<GRBVar>(n));
         for (int i = 0; i < n; i++)
             for (int k = 0; k < n; k++)
@@ -80,7 +95,7 @@ int main() {
 
         GRBVar cmax = model.addVar(0.0, GRB_INFINITY, 1.0, GRB_CONTINUOUS, "Cmax");
 
-        // ograniczenia
+        // Ograniczenia
         for (int i = 0; i < n; i++) {
             GRBLinExpr row = 0;
             for (int k = 0; k < n; k++) row += x[i][k];
@@ -104,19 +119,20 @@ int main() {
         }
         model.addConstr(cmax >= C[n - 1][m - 1]);
 
-        // optymalizacja
+        // Optymalizacja
         model.optimize();
-        
+
         if (model.get(GRB_IntAttr_SolCount) > 0) {
             double final_cmax = model.get(GRB_DoubleAttr_ObjVal);
             double runtime = model.get(GRB_DoubleAttr_Runtime);
 
+            // RAPORT W KONSOLI
             cout << "\n" << string(50, '=') << endl;
-            cout << "RAPORT KONCOWY ETAPU 1" << endl;
+            cout << "RAPORT KONCOWY GUROBI DLA: " << filename << endl;
             cout << string(50, '=') << endl;
             cout << "Liczba zadan: " << n << " | Liczba maszyn: " << m << endl;
             cout << "Czas obliczen solvera: " << fixed << setprecision(4) << runtime << " s" << endl;
-            cout << "Optymalne Cmax: " << (int)final_cmax << endl;
+            cout << "Osiagniete Cmax: " << (int)final_cmax << endl;
             cout << string(50, '-') << endl;
 
             vector<int> sequence;
@@ -147,10 +163,36 @@ int main() {
 
             printGanttChart(n, m, jobs, start_times, end_times, sequence);
             cout << string(50, '=') << endl;
+
+            // ZAPIS DO PLIKU CSV
+            ofstream csvFile("wyniki.csv", ios::app);
+            csvFile.seekp(0, ios::end);
+            if (csvFile.tellp() == 0) {
+                csvFile << "Algorytm,Instancja,N,M,Cmax,Czas_s\n";
+            }
+            csvFile << "Gurobi," << filename << "," << n << "," << m << ","
+                    << (int)final_cmax << "," << fixed << setprecision(4) << runtime << "\n";
+            csvFile.close();
         }
 
     } catch (GRBException e) {
-        cout << "Blad Gurobi: " << e.getMessage() << endl;
+        cout << "Blad Gurobi w pliku " << filename << ": " << e.getMessage() << endl;
     }
+}
+
+int main() {
+    // Lista plikow do przetestowania
+    vector<string> test_files = {
+        "dane.txt", "car1.txt", "car2.txt", "car3.txt", "car4.txt", "car5.txt",
+        "tai10x5.txt", "tai10x10.txt", "tai20x5.txt"
+    };
+
+    cout << "Rozpoczynam testy wsadowe Gurobi..." << endl;
+    for (const string& file : test_files) {
+        cout << "\n>>> Przetwarzanie: " << file << " <<<" << endl;
+        runGurobi(file);
+    }
+    cout << "\nWSZYSTKIE TESTY GUROBI ZAKONCZONE! Sprawdz plik wyniki.csv" << endl;
+
     return 0;
 }
