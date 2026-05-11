@@ -181,17 +181,24 @@ void runGurobi(const string& filename) {
 }
 
 int main() {
-    // Lista plikow do przetestowania
+    // Podstawowa lista plikow do przetestowania
     vector<string> test_files = {
         "dane.txt", "car1.txt", "car2.txt", "car3.txt", "car4.txt", "car5.txt",
-        "tai10x5.txt", "tai10x10.txt", "tai20x5.txt"
+        "tai10x5.txt", "tai10x10.txt", "tai20x5.txt", "nowy.txt", "test_30_10.txt", "test_100_20.txt", "test_100_50.txt"
     };
 
-    cout << "Rozpoczynam testy wsadowe Gurobi..." << endl;
+    // Automatyczne dodanie 70 wygenerowanych plikow testowych do listy
+    for (int i = 1; i <= 70; ++i) {
+        test_files.push_back("test_gen_" + to_string(i) + ".txt");
+    }
+
+    cout << "Rozpoczynam testy wsadowe Gurobi (" << test_files.size() << " plikow)..." << endl;
+
     for (const string& file : test_files) {
         cout << "\n>>> Przetwarzanie: " << file << " <<<" << endl;
         runGurobi(file);
     }
+
     cout << "\nWSZYSTKIE TESTY GUROBI ZAKONCZONE! Sprawdz plik wyniki.csv" << endl;
 
     return 0;
